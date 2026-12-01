@@ -6,6 +6,8 @@ import numpy as np
 from scipy.stats import rankdata
 from sklearn.model_selection import KFold
 
+from tflr.metrics import observed_tau
+
 
 def folds(n: int, rep: int = 0):
     return list(KFold(n_splits=10, shuffle=True, random_state=rep).split(np.zeros(n)))
@@ -35,6 +37,22 @@ def remove_labels(Y: np.ndarray, random_state: np.random.RandomState, probabilit
     return rankdata(Y, axis=1, method="dense", nan_policy="omit")
 
 
+def fit_predict(Xa: np.ndarray, Ya: np.ndarray, Xb: np.ndarray, make, min_rarer: int = 1) -> np.ndarray:
+    K = Ya.shape[1]
+    P = np.full((len(Xb), K, K), np.nan)
+    for i, j in combinations(range(K), 2):
+        rows = ~(np.isnan(Ya[:, i]) | np.isnan(Ya[:, j]))
+        target = (Ya[rows, i] < Ya[rows, j]).astype(int)
+        if not rows.any():
+            p = np.full(len(Xb), 0.5)
+        elif min(target.sum(), len(target) - target.sum()) < max(min_rarer, 1):
+            p = np.full(len(Xb), target.mean())
+        else:
+            p = make().fit(Xa[rows], target).predict_proba(Xb)[:, 1]
+        P[:, i, j], P[:, j, i] = p, 1 - p
+    return P
+
+
 def rpc(X: np.ndarray, Y: np.ndarray, make, rep: int = 0, min_rarer: int = 1, missing: float = 0.0,
         ytrain=None, fraction: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
     n, K = Y.shape
@@ -46,17 +64,29 @@ def rpc(X: np.ndarray, Y: np.ndarray, make, rep: int = 0, min_rarer: int = 1, mi
             Ytr = ytrain(fold, train)
         else:
             Ytr = remove_labels(Y[train], removal_seed(fold, rep), missing) if missing else Y[train]
-        for i, j in combinations(range(K), 2):
-            rows = ~(np.isnan(Ytr[:, i]) | np.isnan(Ytr[:, j]))
-            target = (Ytr[rows, i] < Ytr[rows, j]).astype(int)
-            if not rows.any():
-                p = np.full(len(test), 0.5)
-            elif min(target.sum(), len(target) - target.sum()) < max(min_rarer, 1):
-                p = np.full(len(test), target.mean())
-            else:
-                p = make().fit(X[train][rows], target).predict_proba(X[test])[:, 1]
-            Pij[test, i, j], Pij[test, j, i] = p, 1 - p
+        Pij[test] = fit_predict(X[train], Ytr, X[test], make, min_rarer)
     return positions(np.nansum(Pij, axis=2)), Pij
+
+
+def rpc_tuned(X: np.ndarray, Y: np.ndarray, grid: list[dict], make_with, rep: int = 0,
+              missing: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    n, K = Y.shape
+    Pij = np.full((n, K, K), np.nan)
+    chosen = np.zeros(10, dtype=int)
+    for fold, (train, test) in enumerate(folds(n, rep)):
+        Ytr = remove_labels(Y[train], removal_seed(fold, rep), missing) if missing else Y[train].astype(float)
+        Xtr = X[train]
+        if len(grid) > 1:
+            inner = list(KFold(n_splits=3, shuffle=True, random_state=10 * rep + fold).split(Xtr))
+            scores = []
+            for params in grid:
+                pos = np.zeros((len(train), K))
+                for a, b in inner:
+                    pos[b] = positions(np.nansum(fit_predict(Xtr[a], Ytr[a], Xtr[b], make_with(params)), axis=2))
+                scores.append(float(np.nanmean(observed_tau(Ytr, pos))))
+            chosen[fold] = int(np.argmax(scores))
+        Pij[test] = fit_predict(Xtr, Ytr, X[test], make_with(grid[chosen[fold]]))
+    return positions(np.nansum(Pij, axis=2)), Pij, chosen
 
 
 def labelwise(X: np.ndarray, Y: np.ndarray, make, rep: int = 0, ytrain=None) -> np.ndarray:

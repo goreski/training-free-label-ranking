@@ -7,6 +7,7 @@ from scipy import stats
 
 from tflr.data import DATASETS, INCOMPLETE, LARGE, SEMI_SYNTHETIC, load
 from tflr.metrics import kendall_tau, pairwise_brier, sub2_ece
+from tflr.models import LGBM_GRID
 from tflr.ranking import folds
 
 SCENARIO = {"m0": "complete", "m30": "missing30", "m60": "missing60", "f10": "rows10", "f25": "rows25",
@@ -88,6 +89,35 @@ def main_methods(table: pd.DataFrame) -> pd.DataFrame:
             rows.append({"dataset": name, "scenario": scenario, "method": label, "source": method,
                          "tau": r.tau, "tau_fold_sd": r.tau_fold_sd, "reps": int(r.reps)})
     return pd.DataFrame(rows)
+
+
+def robustness(data: Path, results: Path) -> pd.DataFrame:
+    jobs = [(d, "complete", {"tabpfn": "lw-tabpfn" if d in LARGE else "rpc-tabpfn",
+                             "tabicl": "lw-tabicl" if d in LARGE else "rpc-tabicl",
+                             "lgbm": "rpc-lgbm", "lgbm_tuned": "rpc-lgbm-tuned"}) for d in DATASETS]
+    for key in ("m30", "m60"):
+        jobs += [(d, SCENARIO[key], {"tabpfn": f"rpc-tabpfn-{key}", "tabicl": f"rpc-tabicl-{key}",
+                                     "lgbm": f"rpc-lgbm-small-{key}", "lgbm_tuned": f"rpc-lgbm-tuned-{key}"})
+                 for d in INCOMPLETE]
+    rows = []
+    for name, scenario, methods in jobs:
+        X, Y = load(data, name)
+        row = {"dataset": name, "scenario": scenario}
+        for column, method in methods.items():
+            path = results / "rep0" / f"{name}-{method}.npz"
+            if path.exists():
+                tau = kendall_tau(Y, np.load(path)["positions"])
+                row[column] = float(np.mean([tau[test].mean() for _, test in folds(len(Y))]))
+            else:
+                row[column] = np.nan
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def tuned_settings(results: Path) -> pd.DataFrame:
+    chosen = [np.load(path)["config"] for path in sorted((results / "rep0").glob("*-rpc-lgbm-tuned*.npz"))]
+    counts = np.bincount(np.concatenate(chosen).astype(int) if chosen else np.zeros(0, int), minlength=len(LGBM_GRID))
+    return pd.DataFrame([{**params, "chosen": int(c)} for params, c in zip(LGBM_GRID, counts)])
 
 
 def calibration(data: Path, results: Path, reps: list[int] | None = None) -> pd.DataFrame:
@@ -203,3 +233,5 @@ def evaluate(data: Path, results: Path, folder: Path, calibration_reps: list[int
     bar_check(main, folder).to_csv(results / "bar.csv", index=False)
     rank_tests(main, folder).to_csv(results / "ranks.csv", index=False)
     calibration(data, results, calibration_reps).to_csv(results / "calibration.csv", index=False)
+    robustness(data, results).to_csv(results / "robustness.csv", index=False)
+    tuned_settings(results).to_csv(results / "tuned.csv", index=False)

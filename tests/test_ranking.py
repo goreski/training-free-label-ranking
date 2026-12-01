@@ -1,8 +1,8 @@
 import numpy as np
 from scipy.stats import kendalltau
 
-from tflr.metrics import binary_ece, kendall_tau, sub2_ece
-from tflr.ranking import complete, pooled_pairs, positions, remove_labels, rpc, subsample
+from tflr.metrics import binary_ece, kendall_tau, observed_tau, sub2_ece
+from tflr.ranking import complete, pooled_pairs, positions, remove_labels, rpc, rpc_tuned, subsample
 
 
 def test_positions_highest_score_first_ties_by_index():
@@ -108,3 +108,35 @@ def test_subsample_is_nested_and_keeps_at_least_two_rows():
     assert len(a) == 20 and len(b) == 50 and len(c) == 100
     assert set(a) <= set(b) <= set(c) <= set(train)
     assert len(subsample(np.arange(5), 0, 0.10)) == 2
+
+
+def test_observed_tau_ignores_removed_labels():
+    rng = np.random.default_rng(0)
+    Y = np.array([rng.permutation(5) + 1 for _ in range(30)])
+    P = np.array([rng.permutation(5) + 1 for _ in range(30)])
+    assert np.allclose(observed_tau(Y, P), kendall_tau(Y, P))
+    R = remove_labels(Y, np.random.RandomState(1), 0.4)
+    for r, y, p in zip(observed_tau(R, P), R, P):
+        kept = ~np.isnan(y)
+        if kept.sum() < 2:
+            assert np.isnan(r)
+        else:
+            assert np.isclose(r, kendall_tau(y[kept][None], p[kept][None])[0])
+
+
+def test_rpc_tuned_with_one_setting_is_rpc():
+    from sklearn.dummy import DummyClassifier
+    from sklearn.linear_model import LogisticRegression
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(80, 3))
+    Y = np.argsort(np.argsort(-(X @ rng.normal(size=(3, 4))), axis=1), axis=1) + 1
+
+    def make_with(params):
+        return DummyClassifier if params.get("dummy") else LogisticRegression
+
+    pos, Pij, chosen = rpc_tuned(X, Y, [{}], make_with, missing=0.3)
+    ref_pos, ref_Pij = rpc(X, Y, LogisticRegression, missing=0.3)
+    assert (pos == ref_pos).all() and np.allclose(Pij, ref_Pij, equal_nan=True) and (chosen == 0).all()
+    _, _, chosen = rpc_tuned(X, Y, [{"dummy": True}, {}], make_with)
+    assert (chosen == 1).all()

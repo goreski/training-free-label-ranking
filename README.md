@@ -12,9 +12,10 @@ pip install -e ".[test]"
 pytest
 ```
 
-TabPFN downloads its model weights on first use; see the TabPFN documentation for access and licence terms. The TabPFN
-methods need a CUDA GPU. The scores in the paper were computed on NVIDIA RTX 4090 GPUs with torch 2.9.1 and tabpfn
-9.0.0; on other hardware they can differ slightly.
+TabPFN downloads its model weights on first use; see the TabPFN documentation for access and licence terms. TabICL
+downloads its checkpoints from Hugging Face (`jingang/TabICL`). The TabPFN and TabICL methods need a CUDA GPU. The
+scores in the paper were computed on NVIDIA RTX 4090 GPUs with torch 2.9.1, tabpfn 9.0.0 and tabicl 2.2.0; on other
+hardware they can differ slightly.
 
 ## Data
 
@@ -35,6 +36,8 @@ with its source table.
 | `rpc-lgbm`, `lw-lgbm` | The same reductions with LightGBM |
 | `rpc-lgbm-small` | RPC with LightGBM and `min_child_samples=5` |
 | `rpc-dt` | RPC with a decision tree and two-fold sigmoid calibration |
+| `rpc-tabicl`, `lw-tabicl` | RPC and label-wise with TabICLv2 in place of TabPFN |
+| `rpc-lgbm-tuned` | RPC with LightGBM, one of 12 settings chosen per training fold by 3-fold cross-validation on Kendall's τ over the observed labels, then refitted on the whole fold |
 | `pair-tabpfn`, `pair-lgbm`, `pair-lgbm-small` | One model over all observed pairwise comparisons, the pair encoded as e_i − e_j |
 | `comp-rpc-tabpfn`, `comp-lw-tabpfn`, `comp-rpc-lgbm` | Training rankings completed by a cross-fitted pooled model, then RPC or label-wise |
 | `ft-pair-tabpfn`, `ft0-pair-tabpfn` | Pooled TabPFN fine-tuned on the training comparisons, and the same with zero epochs |
@@ -62,6 +65,9 @@ tflr run --datasets incomplete --methods pair-tabpfn-m0,pair-tabpfn-m30,pair-tab
 tflr run --datasets incomplete --methods comp-rpc-tabpfn-m30,comp-rpc-tabpfn-m60,comp-lw-tabpfn-m30,comp-lw-tabpfn-m60,comp-rpc-lgbm-m30,comp-rpc-lgbm-m60
 tflr run --datasets incomplete --methods ft-pair-tabpfn-m30,ft-pair-tabpfn-m60,ft0-pair-tabpfn-m30,ft0-pair-tabpfn-m60
 tflr run --datasets incomplete --methods rpc-tabpfn-f10,rpc-tabpfn-f25,rpc-tabpfn-f50,rpc-lgbm-f10,rpc-lgbm-f25,rpc-lgbm-f50,rpc-lgbm-small-f10,rpc-lgbm-small-f25,rpc-lgbm-small-f50
+tflr run --datasets not-large --methods rpc-tabicl,rpc-lgbm-tuned
+tflr run --datasets large --methods lw-tabicl,rpc-lgbm-tuned
+tflr run --datasets incomplete --methods rpc-tabicl-m30,rpc-tabicl-m60,rpc-lgbm-tuned-m30,rpc-lgbm-tuned-m60
 tflr evaluate
 ```
 
@@ -75,6 +81,8 @@ tflr evaluate
 | `bar.csv` | TabPFN against the best published τ per dataset, compared at the published precision |
 | `ranks.csv` | Friedman tests and Holm's post-hoc tests against the published methods |
 | `calibration.csv` | Sub-2 expected calibration error and Brier score of the pairwise probabilities |
+| `robustness.csv` | First repetition: TabPFN, TabICLv2, and RPC-LightGBM with fixed and with tuned settings |
+| `tuned.csv` | How often each LightGBM setting was chosen |
 
 `--calibration-reps 0` restricts the calibration analysis to the first repetition.
 

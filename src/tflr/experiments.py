@@ -5,7 +5,7 @@ import numpy as np
 
 from tflr import models
 from tflr.data import load
-from tflr.ranking import completer, labelwise, pooled_pairs, rpc
+from tflr.ranking import completer, labelwise, pooled_pairs, rpc, rpc_tuned
 
 SCENARIOS = {"m30": 0.3, "m60": 0.6}
 FRACTIONS = {"f10": 0.10, "f25": 0.25, "f50": 0.50}
@@ -18,10 +18,16 @@ def _methods() -> dict:
         "rpc-lgbm": lambda X, Y, rep, cache: rpc(X, Y, models.lgbm_classifier, rep),
         "lw-lgbm": lambda X, Y, rep, cache: (labelwise(X, Y, models.lgbm_regressor, rep), None),
         "rpc-dt": lambda X, Y, rep, cache: rpc(X, Y, models.tree_platt, rep, min_rarer=2),
+        "rpc-tabicl": lambda X, Y, rep, cache: rpc(X, Y, models.tabicl_classifier, rep),
+        "lw-tabicl": lambda X, Y, rep, cache: (labelwise(X, Y, models.tabicl_regressor, rep), None),
+        "rpc-lgbm-tuned": lambda X, Y, rep, cache: rpc_tuned(X, Y, models.LGBM_GRID, models.lgbm_with, rep),
     }
     for key, p in SCENARIOS.items():
         m[f"rpc-tabpfn-{key}"] = lambda X, Y, rep, cache, p=p: rpc(X, Y, models.tabpfn_classifier, rep, missing=p)
         m[f"rpc-lgbm-{key}"] = lambda X, Y, rep, cache, p=p: rpc(X, Y, models.lgbm_classifier, rep, missing=p)
+        m[f"rpc-tabicl-{key}"] = lambda X, Y, rep, cache, p=p: rpc(X, Y, models.tabicl_classifier, rep, missing=p)
+        m[f"rpc-lgbm-tuned-{key}"] = lambda X, Y, rep, cache, p=p: rpc_tuned(
+            X, Y, models.LGBM_GRID, models.lgbm_with, rep, missing=p)
     for key, p in {"m0": 0.0, **SCENARIOS}.items():
         m[f"rpc-lgbm-small-{key}"] = lambda X, Y, rep, cache, p=p: rpc(
             X, Y, models.lgbm_small_classifier, rep, missing=p)
@@ -65,9 +71,12 @@ def run(data: Path, results: Path, datasets: list[str], methods: list[str], rep:
             if path.exists():
                 continue
             start = time.perf_counter()
-            pos, Pij = METHODS[method](X, Y, rep, results / "cache")
+            result = METHODS[method](X, Y, rep, results / "cache")
             seconds = time.perf_counter() - start
+            pos, Pij = result[:2]
             extra = {} if Pij is None else {"pairwise": Pij}
+            if len(result) > 2:
+                extra["config"] = result[2]
             tmp = path.with_suffix(".tmp.npz")
             np.savez_compressed(tmp, positions=pos, seconds=seconds, **extra)
             tmp.replace(path)

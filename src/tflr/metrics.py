@@ -11,6 +11,17 @@ def kendall_tau(Y: np.ndarray, P: np.ndarray) -> np.ndarray:
     return total / (K * (K - 1) / 2)
 
 
+def observed_tau(Y: np.ndarray, P: np.ndarray) -> np.ndarray:
+    Y = Y.astype(float)
+    agree, pairs = np.zeros(len(Y)), np.zeros(len(Y))
+    for i, j in combinations(range(Y.shape[1]), 2):
+        both = ~(np.isnan(Y[:, i]) | np.isnan(Y[:, j]))
+        agree += np.where(both, np.sign(Y[:, i] - Y[:, j]) * np.sign(P[:, i] - P[:, j]), 0.0)
+        pairs += both
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(pairs > 0, agree / pairs, np.nan)
+
+
 def binary_ece(y: np.ndarray, p: np.ndarray, discrepancy: str = "abs", eps: float = 1e-12) -> float:
     bins = np.linspace(0.0, 1.0, 11)
     idx = np.clip(np.searchsorted(bins, p, side="right") - 1, 0, 9)
