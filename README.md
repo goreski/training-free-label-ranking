@@ -39,7 +39,9 @@ with its source table.
 | `comp-rpc-tabpfn`, `comp-lw-tabpfn`, `comp-rpc-lgbm` | Training rankings completed by a cross-fitted pooled model, then RPC or label-wise |
 | `ft-pair-tabpfn`, `ft0-pair-tabpfn` | Pooled TabPFN fine-tuned on the training comparisons, and the same with zero epochs |
 
-The suffixes `-m30` and `-m60` remove 30% and 60% of the labels from each training ranking; `-m0` keeps them all.
+The suffixes `-m30` and `-m60` remove 30% and 60% of the labels from each training ranking; `-m0` keeps them all. The
+suffixes `-f10`, `-f25` and `-f50` keep 10%, 25% and 50% of the training rows (nested subsets of each training fold),
+for `rpc-tabpfn`, `rpc-lgbm` and `rpc-lgbm-small`.
 
 ## Reproducing the results
 
@@ -59,6 +61,7 @@ tflr run --datasets incomplete --methods rpc-lgbm-m30,rpc-lgbm-m60,rpc-lgbm-smal
 tflr run --datasets incomplete --methods pair-tabpfn-m0,pair-tabpfn-m30,pair-tabpfn-m60,pair-lgbm-m0,pair-lgbm-m30,pair-lgbm-m60,pair-lgbm-small-m0,pair-lgbm-small-m30,pair-lgbm-small-m60
 tflr run --datasets incomplete --methods comp-rpc-tabpfn-m30,comp-rpc-tabpfn-m60,comp-lw-tabpfn-m30,comp-lw-tabpfn-m60,comp-rpc-lgbm-m30,comp-rpc-lgbm-m60
 tflr run --datasets incomplete --methods ft-pair-tabpfn-m30,ft-pair-tabpfn-m60,ft0-pair-tabpfn-m30,ft0-pair-tabpfn-m60
+tflr run --datasets incomplete --methods rpc-tabpfn-f10,rpc-tabpfn-f25,rpc-tabpfn-f50,rpc-lgbm-f10,rpc-lgbm-f25,rpc-lgbm-f50,rpc-lgbm-small-f10,rpc-lgbm-small-f25,rpc-lgbm-small-f50
 tflr evaluate
 ```
 

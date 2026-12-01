@@ -9,7 +9,8 @@ from tflr.data import DATASETS, INCOMPLETE, LARGE, SEMI_SYNTHETIC, load
 from tflr.metrics import kendall_tau, pairwise_brier, sub2_ece
 from tflr.ranking import folds
 
-SCENARIO = {"m0": "complete", "m30": "missing30", "m60": "missing60"}
+SCENARIO = {"m0": "complete", "m30": "missing30", "m60": "missing60", "f10": "rows10", "f25": "rows25",
+            "f50": "rows50"}
 FAMILIES = {
     ("zhou_random_2018", "CC"): ["cc"],
     ("zhou_random_2018", "LL"): ["ll"],

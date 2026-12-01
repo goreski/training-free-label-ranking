@@ -8,6 +8,7 @@ from tflr.data import load
 from tflr.ranking import completer, labelwise, pooled_pairs, rpc
 
 SCENARIOS = {"m30": 0.3, "m60": 0.6}
+FRACTIONS = {"f10": 0.10, "f25": 0.25, "f50": 0.50}
 
 
 def _methods() -> dict:
@@ -43,6 +44,11 @@ def _methods() -> dict:
         m[f"comp-rpc-lgbm-{key}"] = lambda X, Y, rep, cache, p=p: rpc(
             X, Y, models.lgbm_small_classifier, rep,
             ytrain=completer(X, Y, models.lgbm_small_classifier, p, "lgbm-small", rep, cache))
+    for key, f in FRACTIONS.items():
+        m[f"rpc-tabpfn-{key}"] = lambda X, Y, rep, cache, f=f: rpc(X, Y, models.tabpfn_classifier, rep, fraction=f)
+        m[f"rpc-lgbm-{key}"] = lambda X, Y, rep, cache, f=f: rpc(X, Y, models.lgbm_classifier, rep, fraction=f)
+        m[f"rpc-lgbm-small-{key}"] = lambda X, Y, rep, cache, f=f: rpc(
+            X, Y, models.lgbm_small_classifier, rep, fraction=f)
     return m
 
 

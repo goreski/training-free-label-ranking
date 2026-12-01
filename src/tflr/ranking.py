@@ -15,6 +15,12 @@ def removal_seed(fold: int, rep: int = 0) -> np.random.RandomState:
     return np.random.RandomState(10 * rep + fold)
 
 
+def subsample(train: np.ndarray, fold: int, fraction: float, rep: int = 0) -> np.ndarray:
+    keep = max(2, int(round(fraction * len(train))))
+    order = np.random.RandomState(1000 + 10 * rep + fold).permutation(len(train))
+    return np.sort(train[order[:keep]])
+
+
 def positions(scores: np.ndarray) -> np.ndarray:
     order = np.argsort(-scores, axis=1, kind="stable")
     pos = np.empty_like(order)
@@ -30,10 +36,12 @@ def remove_labels(Y: np.ndarray, random_state: np.random.RandomState, probabilit
 
 
 def rpc(X: np.ndarray, Y: np.ndarray, make, rep: int = 0, min_rarer: int = 1, missing: float = 0.0,
-        ytrain=None) -> tuple[np.ndarray, np.ndarray]:
+        ytrain=None, fraction: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
     n, K = Y.shape
     Pij = np.full((n, K, K), np.nan)
     for fold, (train, test) in enumerate(folds(n, rep)):
+        if fraction < 1:
+            train = subsample(train, fold, fraction, rep)
         if ytrain is not None:
             Ytr = ytrain(fold, train)
         else:

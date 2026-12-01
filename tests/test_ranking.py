@@ -2,7 +2,7 @@ import numpy as np
 from scipy.stats import kendalltau
 
 from tflr.metrics import binary_ece, kendall_tau, sub2_ece
-from tflr.ranking import complete, pooled_pairs, positions, remove_labels, rpc
+from tflr.ranking import complete, pooled_pairs, positions, remove_labels, rpc, subsample
 
 
 def test_positions_highest_score_first_ties_by_index():
@@ -100,3 +100,11 @@ def test_complete_keeps_the_observed_order_and_fills_by_likelihood():
     assert out[0].tolist() == [4, 1, 3, 2]
     assert out[1].tolist() == [3, 1, 4, 2]
     assert out[2].tolist() == [4, 3, 2, 1]
+
+
+def test_subsample_is_nested_and_keeps_at_least_two_rows():
+    train = np.arange(100, 300)
+    a, b, c = (subsample(train, 3, f) for f in (0.10, 0.25, 0.50))
+    assert len(a) == 20 and len(b) == 50 and len(c) == 100
+    assert set(a) <= set(b) <= set(c) <= set(train)
+    assert len(subsample(np.arange(5), 0, 0.10)) == 2
